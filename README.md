@@ -12,8 +12,8 @@ small, Linux-only `libchdb.so` of the embedded ClickHouse engine, for use from G
 
 | File | Change |
 |---|---|
-| `chdb/build.sh` | New mode `CHDB_LITE_SHARED=1` (with `CHDB_LITE=1`): builds only `libchdb.so`, strips it, and prints `ldd` and the exported C API. Linux only. Applies the trims below, caps build jobs, and checks that the required submodules are present. |
-| `chdb/lite_shared_submodules.sh` | New. Initialises the 43 submodules this build needs, shallow and at the pinned SHA. |
+| `chdb/build.sh` | New mode `CHDB_LITE_SHARED=1` (with `CHDB_LITE=1`): builds only `libchdb.so`, strips it, and prints `ldd` and the exported C API. Linux only. Applies the trims below, caps build jobs, and checks that the required submodules are present. `CHDB_LITE_S3=1` adds the S3 client (default off). |
+| `chdb/lite_shared_submodules.sh` | New. Initialises the 43 submodules this build needs (56 with `CHDB_LITE_S3=1`), shallow and at the pinned SHA. |
 | `src/Functions/FunctionsConversion_reg.cpp`, `FunctionsConversion.cpp` | `toInt128` and casts to `Int128` stay in the lite build. Arithmetic and comparisons on `Int128` are still dropped. |
 | `programs/local/CMakeLists.txt` | New option `CHDB_NO_ARROW` (default off): builds the core C API and embedded server with the source set of the wasm build, so Arrow and Parquet are not compiled. Fails if combined with `ENABLE_PYTHON`. |
 | `programs/local/chdb.cpp`, `EmbeddedServer.cpp`, `LocalServer.cpp` | Arrow includes and registrations are guarded with `!defined(CHDB_NO_ARROW)`. |
@@ -26,7 +26,8 @@ The full build behaves as before. Plain `CHDB_LITE=1` (the Python wheel) only ga
 
 - Arrow and Parquet formats, the Arrow stream table function and storage, the ADBC driver, and every `chdb_arrow_*`
   entry point (`CHDB_NO_ARROW`, `ENABLE_PARQUET=0`).
-- Thrift, Brotli, RapidJSON, S3 and S3-backed disks, Protobuf formats, ORC.
+- Thrift, Brotli, RapidJSON, Protobuf formats, ORC.
+- S3 and S3-backed disks, unless built with `CHDB_LITE_S3=1`. The published package has them.
 - Everything `CHDB_LITE` already drops: HDFS, Kerberos, MySQL, Postgres, Azure, Kafka, ICU collation, the embedded
   JIT compiler, niche functions, some dictionary layouts, and the ASOF/SEMI/ANTI hash joins.
 
@@ -47,7 +48,8 @@ On older distributions, get clang 21 from <https://apt.llvm.org>.
 
 ```
 git clone https://github.com/tiny-obs/chdb-core && cd chdb-core && git checkout lite-shared
-bash chdb/lite_shared_submodules.sh        # 43 of 156 submodules, about 3 GB
+export CHDB_LITE_S3=1                      # optional: S3 disk and s3()
+bash chdb/lite_shared_submodules.sh        # 43 of 156 submodules (56 with S3), about 3 GB
 export CC=clang-21 CXX=clang++-21 CHDB_LITE=1 CHDB_LITE_SHARED=1 CHDB_VERSION=26.9.0
 bash chdb/build.sh
 ```
@@ -61,18 +63,22 @@ Output: `libchdb.so` in the repository root; the unstripped link output stays in
 - `CHDB_PARALLEL_COMPILE_JOBS` (default 6) and `CHDB_PARALLEL_LINK_JOBS` (default 1) cap the parallelism so that a
   15 GB host does not run out of memory. Raise them on a larger machine.
 - Use a fresh `buildlib/`: a CMake cache from a full or Python-module configure does not mix with this one.
-- With a cold ccache the build took about an hour of compile time on 8 cores.
 
-## Result (measured 2026-10-13, Ubuntu 26.04, clang 21.1.8)
+## Result (measured 2026-12-23, Ubuntu 26.04, clang 21.1.8)
 
-- Stripped `libchdb.so`: 177,906,464 bytes (170 MB). Compressed: 57 MB with gzip -9, 38 MB with xz -6. The
-  unstripped link output is 251 MB. The "~50 MB" in the `CHDB_LITE` comments in `CMakeLists.txt` is a compressed
-  wheel size.
-- Build type `MinSizeRel`.
+| | Default | `CHDB_LITE_S3=1` |
+|---|---|---|
+| Stripped `libchdb.so` | 177,906,464 bytes | 183,432,336 bytes |
+| gzip -9 | 56,907,622 bytes | 58,765,085 bytes |
+
+The default column was measured on 2026-10-13, before `toInt128` was added.
+
+- Build type `MinSizeRel`. The "~50 MB" in the `CHDB_LITE` comments in `CMakeLists.txt` is a compressed wheel size.
 - `ldd`: `libc`, `libm`, `libpthread`, `librt`, `libdl` and the loader only. Highest versioned glibc symbol: 2.4.
 - 54 exported symbols, all from the C API declared in `programs/local/chdb.h`, without the Arrow and ADBC entry
   points. The export map is filtered into `buildlib/libchdb_export_noarrow.map` because lld rejects names in a
   version script that do not exist.
+- The build with S3 took 37 minutes with a cold ccache and 7 compile jobs on 8 cores.
 
 ## Use from Go
 
@@ -97,7 +103,11 @@ The stock chdb-go `database/sql` driver does not work with this library: it need
   `INSERT ... FORMAT JSONEachRow` of 1000 rows into each; `GROUP BY` and `toStartOfMinute` aggregates with the
   expected counts and sums; closing and reopening the data directory kept all rows; `TRUNCATE` and `DROP` worked.
 - A read-only open of a copy of an existing data directory written by ClickHouse 26.9.x: 12 tables, same row counts.
-- `Parquet` format and `s3()` return errors, as intended.
+- `Parquet` format returns an error, as intended; so does `s3()` without `CHDB_LITE_S3=1`.
+- With `CHDB_LITE_S3=1`, against a local Garage server: a MergeTree table on an S3 disk defined in SQL
+  (`SETTINGS disk = disk(type = 's3', ...)`), reopening it, S3 refusing connections or not answering (queries on it
+  fail, local tables keep working), and recovery in the same process. `s3()` over HTTPS read a public AWS bucket.
+- Data written by the full v26.9.0 library reads the same here, and the reverse.
 
 ## Known issue: chdb-go v1.12.0 `Free` on an unfinished stream
 
@@ -113,7 +123,9 @@ by not freeing unfinished streams; the small result handle leaks until the conne
 
 - `remote()` and `remoteSecure()` are not verified on this build. `remote()` was only exercised against the full
   prebuilt library.
+- For an S3 disk set `s3_retry_attempts` (with the prefix; `retry_attempts` is ignored and queries hang while S3 is
+  down).
 - Needs a CPU with AVX2 (`-march=x86-64-v3`).
 - Built and tested on Linux x86_64 only; `CHDB_LITE_SHARED=1` exits on other systems.
-- Arrow, Parquet, ORC, S3 and Protobuf are not available, and `CHDB_NO_ARROW` cannot be combined with the Python
+- Arrow, Parquet, ORC and Protobuf are not available, S3 only with `CHDB_LITE_S3=1`, and `CHDB_NO_ARROW` cannot be combined with the Python
   module.

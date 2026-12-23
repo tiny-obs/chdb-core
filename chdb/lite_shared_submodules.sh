@@ -1,6 +1,6 @@
 #!/bin/bash
 # Initialise only the submodules that `CHDB_LITE=1 CHDB_LITE_SHARED=1 bash chdb/build.sh` needs
-# (43 of 156), shallow and at the SHA pinned by this checkout. Safe to re-run: a submodule that already exists is
+# (43 of 156; 56 with CHDB_LITE_S3=1 for the S3 client), shallow and at the SHA pinned by this checkout. Safe to re-run: a submodule that already exists is
 # only moved to its pinned SHA and its sparse patterns are NOT reapplied, so one first cloned in full (for example
 # by `git clone --recurse-submodules`) stays full. To get the sparse checkout, delete its contrib/ directory and its
 # .git/modules/ entry first.
@@ -21,6 +21,14 @@ SHA3IUF StringZilla abseil-cpp boost c-ares cctz clickstack crc32c croaring doub
 jemalloc libarchive libdivide librseq libuv libxml2 lz4 magic_enum miniselect morton-nd nlohmann-json openssl re2
 replxx silk simdjson snappy sparsehash-c11 sql-console utf8proc wyhash xsimd xxHash xz zlib-ng zmij zstd zxc
 "
+
+# The S3 client, only for CHDB_LITE_S3=1. contrib/aws itself is a sparse checkout, below.
+if [ "${CHDB_LITE_S3:-0}" = "1" ]; then
+    PLAIN="${PLAIN}
+aws-c-auth aws-c-cal aws-c-common aws-c-compression aws-c-event-stream aws-c-http aws-c-io aws-c-mqtt aws-c-s3
+aws-c-sdkutils aws-checksums aws-crt-cpp
+"
+fi
 
 pinned_sha() { git ls-tree HEAD -- "$1" | awk '{print $3}'; }
 
@@ -72,6 +80,10 @@ done
 checkout_pinned contrib/llvm-project cone compiler-rt libc libcxx libcxxabi libunwind third-party/siphash
 checkout_pinned contrib/sysroot nocone /README.md /linux-x86_64/
 checkout_pinned contrib/arrow nocone /cpp/src/arrow/c/abi.h
+if [ "${CHDB_LITE_S3:-0}" = "1" ]; then
+    checkout_pinned contrib/aws cone src/aws-cpp-sdk-core generated/src/aws-cpp-sdk-s3 generated/src/aws-cpp-sdk-kms \
+        generated/src/aws-cpp-sdk-glue
+fi
 
 echo
 git submodule status | awk '{ c = substr($1, 1, 1); n[c == "-" ? "not initialised" : (c == "+" ? "NOT at pinned SHA" : "initialised")]++ }

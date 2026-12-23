@@ -124,7 +124,8 @@ if [ "${CHDB_LITE}" = "1" ]; then
         -DCHDB_VERSION=${CHDB_VERSION} \
         "
     if [ "${CHDB_LITE_SHARED}" = "1" ]; then
-        # Shared libchdb.so for Go (chdb-go / chdb-sql): no Arrow, Parquet or ADBC, no S3, no Protobuf formats.
+        # Shared libchdb.so for Go (chdb-go / chdb-sql): no Arrow, Parquet or ADBC, no Protobuf formats, and
+        # no S3 unless CHDB_LITE_S3=1.
         # CHDB_NO_ARROW needs ENABLE_PYTHON=0, which the libchdb.so block below passes. Linux only: the export
         # map handling below is the Linux version script.
         if [ "$(uname)" != "Linux" ]; then
@@ -137,8 +138,17 @@ if [ "${CHDB_LITE}" = "1" ]; then
                 exit 1
             fi
         done
+        # CHDB_LITE_S3=1 keeps the S3 client, for the `s3` disk type and s3().
+        _aws_s3=0
+        if [ "${CHDB_LITE_S3:-0}" = "1" ]; then
+            _aws_s3=1
+            if [ ! -d "${PROJ_DIR}/contrib/aws/src/aws-cpp-sdk-core" ]; then
+                echo "CHDB_LITE_S3=1: contrib/aws is missing; run: CHDB_LITE_S3=1 bash chdb/lite_shared_submodules.sh"
+                exit 1
+            fi
+        fi
         CMAKE_ARGS="${CMAKE_ARGS} -DCHDB_NO_ARROW=ON -DENABLE_PARQUET=0 -DENABLE_THRIFT=0 -DENABLE_BROTLI=0 \
-            -DENABLE_RAPIDJSON=0 -DENABLE_AWS_S3=0 -DENABLE_PROTOBUF=0 \
+            -DENABLE_RAPIDJSON=0 -DENABLE_AWS_S3=${_aws_s3} -DENABLE_PROTOBUF=0 \
             -DPARALLEL_COMPILE_JOBS=${CHDB_PARALLEL_COMPILE_JOBS:-6} -DPARALLEL_LINK_JOBS=${CHDB_PARALLEL_LINK_JOBS:-1}"
     fi
 else
