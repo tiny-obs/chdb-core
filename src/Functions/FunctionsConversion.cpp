@@ -3078,12 +3078,12 @@ FunctionCast::WrapperType FunctionCast::prepareImpl(const DataTypePtr & from_typ
         using ToDataType = typename Types::LeftType;
 
 #if defined(CHDB_LITE) && CHDB_LITE
-        // chdb-core-lite: drop UInt128/256, Int128/256, BFloat16. SQL using
+        // chdb-core-lite: drop UInt128/256, Int256, BFloat16. SQL using
         // these types fails at the wrapper-dispatch step (no wrapper, raises
         // CANNOT_CONVERT_TYPE), matching the arithmetic/comparison trim.
         if constexpr (is_any_of<ToDataType,
             DataTypeUInt16, DataTypeUInt32, DataTypeUInt64,
-            DataTypeInt8, DataTypeInt16, DataTypeInt32, DataTypeInt64,
+            DataTypeInt8, DataTypeInt16, DataTypeInt32, DataTypeInt64, DataTypeInt128,
             DataTypeFloat32, DataTypeFloat64,
             DataTypeDate, DataTypeDate32, DataTypeDateTime, DataTypeTime,
             DataTypeUUID, DataTypeIPv4, DataTypeIPv6>)

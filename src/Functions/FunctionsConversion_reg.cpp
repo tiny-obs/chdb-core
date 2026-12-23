@@ -636,7 +636,8 @@ toInt128('-128'): -128
     FunctionDocumentation::Category toInt128_category = FunctionDocumentation::Category::TypeConversion;
     FunctionDocumentation toInt128_documentation = {toInt128_description, toInt128_syntax, toInt128_arguments, {}, toInt128_returned_value, toInt128_examples, toInt128_introduced_in, toInt128_category};
 
-    CHDB_LITE_CONV(factory.registerFunction<detail::FunctionToInt128>(toInt128_documentation));
+    /// Kept in chdb-core-lite: sums of Int64 columns are widened with it to detect overflow.
+    factory.registerFunction<detail::FunctionToInt128>(toInt128_documentation);
 
     /// toInt256 documentation
     FunctionDocumentation::Description toInt256_description = R"(

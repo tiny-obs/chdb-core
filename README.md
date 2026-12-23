@@ -14,12 +14,13 @@ small, Linux-only `libchdb.so` of the embedded ClickHouse engine, for use from G
 |---|---|
 | `chdb/build.sh` | New mode `CHDB_LITE_SHARED=1` (with `CHDB_LITE=1`): builds only `libchdb.so`, strips it, and prints `ldd` and the exported C API. Linux only. Applies the trims below, caps build jobs, and checks that the required submodules are present. |
 | `chdb/lite_shared_submodules.sh` | New. Initialises the 43 submodules this build needs, shallow and at the pinned SHA. |
+| `src/Functions/FunctionsConversion_reg.cpp`, `FunctionsConversion.cpp` | `toInt128` and casts to `Int128` stay in the lite build. Arithmetic and comparisons on `Int128` are still dropped. |
 | `programs/local/CMakeLists.txt` | New option `CHDB_NO_ARROW` (default off): builds the core C API and embedded server with the source set of the wasm build, so Arrow and Parquet are not compiled. Fails if combined with `ENABLE_PYTHON`. |
 | `programs/local/chdb.cpp`, `EmbeddedServer.cpp`, `LocalServer.cpp` | Arrow includes and registrations are guarded with `!defined(CHDB_NO_ARROW)`. |
 | `README.md`, `README.upstream.md`, `setup.cfg`, `docs/PANDAS_COMPATIBILITY.md` | This file is new; the original README was renamed and the two references to it were updated. |
 | `.gitignore` | Ignores `/local/` (private notes). |
 
-Plain `CHDB_LITE=1` (the Python wheel) and the full build behave as before.
+The full build behaves as before. Plain `CHDB_LITE=1` (the Python wheel) only gains `toInt128`.
 
 ## What the lite build drops
 
